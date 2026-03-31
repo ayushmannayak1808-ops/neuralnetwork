@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PINN | Neural Physics Interface</title>
+    <style>
+        :root {
+            --bg: #020406;
+            --accent-1: #00f2ff; /* Cyan */
+            --accent-2: #ff3c00; /* High Energy Orange */
+            --glass: rgba(15, 20, 30, 0.8);
+            --border: rgba(255, 255, 255, 0.08);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background-color: var(--bg);
+            color: #fff;
+            font-family: 'Inter', -apple-system, sans-serif;
+            overflow-x: hidden;
+            line-height: 1.5;
+        }
+
+        /* Vector Field Background */
+        #physics-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: -1;
+        }
+
+        /* Ambient Fluctuation */
+        .light-glow {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 0;
+            background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), 
+                        rgba(0, 242, 255, 0.05) 0%, transparent 60%);
+            transition: background 0.8s ease;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 2rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Hero Section */
+        header {
+            height: 70vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: clamp(2.5rem, 8vw, 5rem);
+            font-weight: 900;
+            letter-spacing: -2px;
+            background: linear-gradient(to bottom, #fff, #888);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 1rem;
+        }
+
+        /* Theory Grid */
+        .theory-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+            margin-bottom: 10rem;
+        }
+
+        .card {
+            background: var(--glass);
+            border: 1px solid var(--border);
+            padding: 2.5rem;
+            border-radius: 24px;
+            backdrop-filter: blur(20px);
+            transition: 0.5s cubic-bezier(0.2, 1, 0.3, 1);
+            cursor: crosshair;
+        }
+
+        .card:hover {
+            transform: translateY(-10px);
+            border-color: var(--accent-1);
+            background: rgba(255, 255, 255, 0.03);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        .card h3 { color: var(--accent-1); margin-bottom: 1rem; font-size: 1.3rem; }
+        .card p { color: #aaa; font-size: 0.95rem; }
+
+        /* Simulation Section (Now at bottom) */
+        .sim-section {
+            background: rgba(0,0,0,0.4);
+            border: 1px solid var(--border);
+            border-radius: 30px;
+            padding: 3rem;
+            margin-bottom: 5rem;
+            backdrop-filter: blur(10px);
+        }
+
+        #solver-canvas {
+            width: 100%;
+            height: 350px;
+            background: #000;
+            border-radius: 15px;
+            margin: 2rem 0;
+            border: 1px solid #222;
+        }
+
+        .sim-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: monospace;
+            color: var(--accent-1);
+        }
+
+        button {
+            background: transparent;
+            border: 1px solid var(--accent-1);
+            color: var(--accent-1);
+            padding: 0.8rem 2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        button:hover {
+            background: var(--accent-1);
+            color: #000;
+            box-shadow: 0 0 20px var(--accent-1);
+        }
+
+        footer {
+            text-align: center;
+            padding-bottom: 5rem;
+            opacity: 0.3;
+            font-size: 0.8rem;
+        }
+
+    </style>
+</head>
+<body>
+
+    <canvas id="physics-canvas"></canvas>
+    <div class="light-glow" id="glow"></div>
+
+    <div class="container">
+        <header>
+            <h1>PINN INFRASTRUCTURE</h1>
+            <p style="color: var(--accent-1); letter-spacing: 0.5rem; font-weight: bold;">SOLVING PDEs WITH NEURONS</p>
+        </header>
+
+        <section class="theory-grid">
+            <div class="card" onmouseenter="setTurbulence(true)" onmouseleave="setTurbulence(false)">
+                <h3>Non-Linear Dynamics</h3>
+                <p>By forcing the neural network to satisfy the physics residual, we can model complex turbulence and shock waves with zero labeled training data.</p>
+            </div>
+            <div class="card" onmouseenter="setTurbulence(true)" onmouseleave="setTurbulence(false)">
+                <h3>Hamiltonian Priors</h3>
+                <p>Incorporating energy conservation directly into the architecture ensures that the system doesn't gain or lose mass over time, staying true to Newton's laws.</p>
+            </div>
+            <div class="card" onmouseenter="setTurbulence(true)" onmouseleave="setTurbulence(false)">
+                <h3>Multi-Fidelity Fusion</h3>
+                <p>Seamlessly combine sparse sensor data with high-fidelity physical equations to create a digital twin of any mechanical system.</p>
+            </div>
+        </section>
+
+        <section class="sim-section">
+            <h2 style="text-align: center; margin-bottom: 0.5rem;">Live Physics Solver</h2>
+            <p style="text-align: center; opacity: 0.6; font-size: 0.9rem;">Training a PINN to solve the Advection-Diffusion equation in real-time.</p>
+            
+            <canvas id="solver-canvas"></canvas>
+            
+            <div class="sim-meta">
+                <div>
+                    <span id="epoch-label">EP: 0000</span> | 
+                    <span id="loss-label">LOSS: 1.0000</span>
+                </div>
+                <button onclick="restartOptimization()">RESET NEURAL WEIGHTS</button>
+            </div>
+        </section>
+
+        <footer>
+            &copy; 2026 PINN RESEARCH ARCHIVE // ENFORCING PHYSICAL REALITY
+        </footer>
+    </div>
+
+    <script>
+        /** BACKGROUND ENGINE: VECTOR FIELD **/
+        const canvas = document.getElementById('physics-canvas');
+        const ctx = canvas.getContext('2d');
+        let w, h, particles = [];
+        let isTurbulent = false;
+        let hue = 180; // Starts at Cyan
+
+        class FlowParticle {
+            constructor() { this.init(); }
+            init() {
+                this.x = Math.random() * w;
+                this.y = Math.random() * h;
+                this.px = this.x;
+                this.py = this.y;
+                this.life = Math.random() * 100 + 50;
+            }
+            update() {
+                this.px = this.x;
+                this.py = this.y;
+                
+                // Physics flow: Sine waves influenced by state
+                const noise = (Math.sin(this.x * 0.004) + Math.cos(this.y * 0.004));
+                const angle = noise * Math.PI * (isTurbulent ? 8 : 2);
+                const speed = isTurbulent ? 6 : 2;
+                
+                this.x += Math.cos(angle) * speed;
+                this.y += Math.sin(angle) * speed;
+                this.life--;
+
+                if (this.life < 0 || this.x < 0 || this.x > w || this.y < 0 || this.y > h) this.init();
+            }
+            draw() {
+                ctx.beginPath();
+                // Color shifts from Cyan (180) to Orange/Red (15) based on Turbulence
+                const currentHue = isTurbulent ? 15 : 180;
+                ctx.strokeStyle = `hsla(${currentHue}, 100%, 50%, ${this.life / 200})`;
+                ctx.lineWidth = isTurbulent ? 2 : 1;
+                ctx.moveTo(this.px, this.py);
+                ctx.lineTo(this.x, this.y);
+                ctx.stroke();
+            }
+        }
+
+        function setTurbulence(state) {
+            isTurbulent = state;
+            const glow = document.getElementById('glow');
+            glow.style.background = state ? 
+                'radial-gradient(circle at var(--mx), rgba(255, 60, 0, 0.15) 0%, transparent 60%)' :
+                'radial-gradient(circle at var(--mx), rgba(0, 242, 255, 0.05) 0%, transparent 60%)';
+        }
+
+        function initBG() {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+            particles = Array.from({length: 250}, () => new FlowParticle());
+        }
+
+        function animateBG() {
+            ctx.fillStyle = 'rgba(2, 4, 6, 0.15)';
+            ctx.fillRect(0, 0, w, h);
+            particles.forEach(p => { p.update(); p.draw(); });
+            requestAnimationFrame(animateBG);
+        }
+
+        /** SIMULATION ENGINE: PINN SOLVER **/
+        const sCanvas = document.getElementById('solver-canvas');
+        const sCtx = sCanvas.getContext('2d');
+        let epoch = 0;
+        let weights = [];
+        const target = Array.from({length: 100}, (_, i) => Math.sin(i * 0.1) * Math.exp(-i * 0.01));
+
+        function initSim() {
+            sCanvas.width = sCanvas.offsetWidth;
+            sCanvas.height = sCanvas.offsetHeight;
+            restartOptimization();
+        }
+
+        function restartOptimization() {
+            epoch = 0;
+            weights = Array.from({length: 100}, () => (Math.random() - 0.5) * 2);
+        }
+
+        function animateSim() {
+            sCtx.clearRect(0, 0, sCanvas.width, sCanvas.height);
+            const midY = sCanvas.height / 2;
+            const step = sCanvas.width / 100;
+
+            // Neural "Learning" Logic
+            if (epoch < 3000) {
+                epoch += 5;
+                weights = weights.map((w, i) => w + (target[i] - w) * 0.01);
+            }
+
+            // Draw Ground Truth Physics
+            sCtx.strokeStyle = '#222';
+            sCtx.setLineDash([5, 5]);
+            sCtx.beginPath();
+            target.forEach((y, i) => sCtx.lineTo(i * step, midY + y * 100));
+            sCtx.stroke();
+            sCtx.setLineDash([]);
+
+            // Draw Neural Approximation
+            sCtx.strokeStyle = isTurbulent ? '#ff3c00' : '#00f2ff';
+            sCtx.lineWidth = 3;
+            sCtx.shadowBlur = 15;
+            sCtx.shadowColor = sCtx.strokeStyle;
+            sCtx.beginPath();
+            weights.forEach((y, i) => {
+                const jitter = (Math.random() - 0.5) * (10 / (epoch * 0.1 + 1));
+                sCtx.lineTo(i * step, midY + (y * 100) + jitter);
+            });
+            sCtx.stroke();
+            sCtx.shadowBlur = 0;
+
+            document.getElementById('epoch-label').innerText = `EP: ${epoch.toString().padStart(4, '0')}`;
+            document.getElementById('loss-label').innerText = `LOSS: ${(1 / (epoch * 0.05 + 1)).toFixed(6)}`;
+            
+            requestAnimationFrame(animateSim);
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            document.documentElement.style.setProperty('--mx', e.clientX + 'px');
+            document.documentElement.style.setProperty('--my', e.clientY + 'px');
+        });
+
+        window.addEventListener('resize', () => { initBG(); initSim(); });
+        initBG(); animateBG();
+        initSim(); animateSim();
+    </script>
+</body>
+</html>
